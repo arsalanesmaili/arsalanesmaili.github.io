@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Arsalan Esmaili</title>
   <meta name="description" content="Arsalan Esmaili, transportation researcher at the University of Washington working on urban freight, traffic safety, digital twins, and AI-enabled transportation systems." />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="./style.css?v=4" />
 </head>
 
@@ -41,10 +42,10 @@
         </div>
 
         <div class="social-links">
-          <a href="mailto:arsalesmaili@gmail.com">Email</a>
-          <a href="https://github.com/arsalanesmaili" target="_blank">GitHub</a>
-          <a href="https://www.linkedin.com/in/arsalan-esmaili/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-          <a href="https://scholar.google.com/citations?user=Nro3szAAAAAJ&hl=en" target="_blank">Google Scholar</a>
+          <a href="mailto:arsalesmaili@gmail.com"><i class="fa-solid fa-envelope"></i>Email</a>
+          <a href="https://github.com/arsalanesmaili" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-github"></i>GitHub</a>
+          <a href="https://www.linkedin.com/in/arsalan-esmaili/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-linkedin"></i>LinkedIn</a>
+          <a href="https://scholar.google.com/citations?user=Nro3szAAAAAJ&hl=en" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-graduation-cap"></i>Google Scholar</a>
         </div>
       </div>
 
@@ -92,26 +93,35 @@
 
       <div class="three-column">
         <article class="card">
-          <p class="card-label">01</p>
-          <h3>Freight and Curb Management</h3>
+          <div class="icon-row">
+            <p class="card-label">01</p>
+            <span class="icon-badge"><i class="fa-solid fa-truck-fast"></i></span>
+          </div>
+          <h3>Freight and Logistics Data Systems</h3>
           <p>
-            Evaluating loading zones, pricing policies, delivery activity, and spatial mismatch between freight demand and curb supply.
+            Modeling urban freight activity, curb access, and last-mile delivery systems using spatial data, logistics data, and policy-oriented analytics.
           </p>
         </article>
-
+      
         <article class="card">
-          <p class="card-label">02</p>
+          <div class="icon-row">
+            <p class="card-label">02</p>
+            <span class="icon-badge"><i class="fa-solid fa-car-burst"></i></span>
+          </div>
           <h3>Transportation Safety and AV Analytics</h3>
           <p>
-            Applying computer vision, natural language processing, and statistical modeling to crash reports, autonomous vehicle data, and safety-related transportation records.
+            Applying computer vision, natural language processing, and statistical modeling to crash reports, autonomous vehicle data, and safety records.
           </p>
         </article>
-
+      
         <article class="card">
-          <p class="card-label">03</p>
-          <h3>AI and Decision Support</h3>
+          <div class="icon-row">
+            <p class="card-label">03</p>
+            <span class="icon-badge"><i class="fa-solid fa-diagram-project"></i></span>
+          </div>
+          <h3>Optimization and Decision Support</h3>
           <p>
-            Connecting sensors, simulation, dashboards, and machine learning models to support real-time and planning-oriented decisions.
+            Building Python-based decision-support tools for infrastructure planning, EV charging placement, accessibility analysis, and transportation policy evaluation.
           </p>
         </article>
       </div>
@@ -125,50 +135,56 @@
 
       <div class="project-grid">
         <article class="project-card">
-          <p class="project-type">Urban Freight · Spatial Analytics</p>
-          <h3>Commercial Vehicle Load Zone Accessibility</h3>
-          <p>
-            A competition-adjusted accessibility framework for evaluating how commercial vehicle load zones serve urban freight demand across dense city networks.
-          </p>
-        </article>
-
-        <article class="project-card">
-          <p class="project-type">Traffic Safety · Computer Vision · NLP</p>
+          <div class="project-icon"><i class="fa-solid fa-file-lines"></i></div>
+          <p class="project-type">Computer Vision · NLP · Safety</p>
           <h3>Autonomous Vehicle Crash Data Mining</h3>
           <p>
             Developed computer vision and natural language processing pipelines to extract structured safety insights from unstructured autonomous vehicle crash reports.
           </p>
         </article>
-
+      
         <article class="project-card">
-          <p class="project-type">Visualization · Crash Analytics · Decision Support</p>
-          <h3>Seattle Traffic Crash Visualization Dashboard</h3>
-          <p>
-            Built production-ready Streamlit dashboards to communicate high-volume traffic crash patterns in Seattle and support data-driven transportation safety decisions.
-          </p>
-        </article>
-
-        <article class="project-card">
+          <div class="project-icon"><i class="fa-solid fa-charging-station"></i></div>
           <p class="project-type">Optimization · EV Infrastructure</p>
           <h3>Where2Charge Decision-Support System</h3>
           <p>
-            A Python-based system for recommending electric vehicle charging locations using spatial, network, demand, and equity constraints.
+            Designed a Python-based system for recommending electric vehicle charging locations using spatial, network, demand, and equity constraints.
           </p>
         </article>
-
+      
         <article class="project-card">
+          <div class="project-icon"><i class="fa-solid fa-truck-ramp-box"></i></div>
+          <p class="project-type">Urban Freight · Data Modeling</p>
+          <h3>Urban Freight Digitization</h3>
+          <p>
+            Supported data modeling for a large-scale urban freight digitization project to inform curb access, utilization, and last-mile delivery strategies.
+          </p>
+        </article>
+      
+        <article class="project-card">
+          <div class="project-icon"><i class="fa-solid fa-chart-line"></i></div>
+          <p class="project-type">Visualization · Streamlit · Safety</p>
+          <h3>Seattle Crash Visualization Dashboards</h3>
+          <p>
+            Built production-ready Streamlit dashboards to communicate high-volume traffic crash patterns in Seattle and support data-driven safety decisions.
+          </p>
+        </article>
+      
+        <article class="project-card">
+          <div class="project-icon"><i class="fa-solid fa-map-location-dot"></i></div>
           <p class="project-type">Big Data · Accessibility · Resilience</p>
           <h3>Disaster Accessibility Analytics</h3>
           <p>
-            Analyzed large-scale location-based service and GPS datasets to quantify accessibility to critical facilities during natural disasters and identify infrastructure vulnerabilities.
+            Analyzed large-scale location-based service and GPS datasets to quantify accessibility to critical facilities during natural disasters.
           </p>
         </article>
-
+      
         <article class="project-card">
-          <p class="project-type">Logistics · Data Modeling</p>
-          <h3>Urban Freight Digitization</h3>
+          <div class="project-icon"><i class="fa-solid fa-train-subway"></i></div>
+          <p class="project-type">Transit Data · Operations Analytics</p>
+          <h3>Transit System Modeling</h3>
           <p>
-            Analytical support for large-scale urban freight digitization, curb access evaluation, and last-mile delivery policy analysis.
+            Processed automated passenger counter and smart card datasets to characterize rider behavior patterns and support transit system optimization.
           </p>
         </article>
       </div>
