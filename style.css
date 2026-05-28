@@ -246,6 +246,48 @@ h3 {
   color: var(--accent);
 }
 
+.icon-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 36px;
+}
+
+.icon-row .card-label {
+  margin-bottom: 0;
+}
+
+.icon-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1ecff;
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.project-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+  background: rgba(216, 200, 255, 0.12);
+  color: var(--accent-soft);
+  font-size: 22px;
+}
+
+.social-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .card p,
 .project-card p,
 .publication p,
