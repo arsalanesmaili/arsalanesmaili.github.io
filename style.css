@@ -52,3 +52,33 @@ footer a { color: inherit; }
   .timeline li { grid-template-columns: 1fr; }
   .date { margin-top: 3px; }
 }
+
+/* The home page is an index; longer material lives on its own pages. */
+.home { max-width: 650px; padding-top: 54px; }
+.home section { margin-top: 27px; }
+.home h2 { font-size: 16px; margin-bottom: 12px; }
+.home .timeline { gap: 10px; }
+.home .timeline h3 a { color: inherit; text-decoration: none; }
+.home .timeline h3 a:hover { text-decoration: underline; }
+.home .more { margin-top: 8px; font-size: 13px; }
+.home .links { margin-top: 14px; }
+.home footer { margin-top: 27px; }
+.compact-work { display: grid; gap: 4px; }
+.compact-work a { text-decoration: none; }
+.compact-work a:hover, .compact-work a:focus-visible { text-decoration: underline; }
+.subnav { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:30px; font-size:14px; }
+.subnav div { display:flex; gap:14px; flex-wrap:wrap; }
+.lede { margin-top:17px; }
+.detail .work li { scroll-margin-top: 18px; }
+.detail .work p + p { margin-top:5px; }
+@media (max-width: 500px) { .home { padding-top: 35px; } }
+@media print {
+  :root { --background:#fff; --text:#000; --muted:#333; --link:#000; }
+  main { max-width:none; padding:0; }
+  body { font: 11pt/1.4 Arial,sans-serif; }
+  .subnav, .print-hint, footer { display:none; }
+  section { margin-top:16px; }
+  h2 { margin-bottom:8px; }
+  li { break-inside:avoid; }
+  a { text-decoration:none; }
+}
