@@ -1,4 +1,4 @@
-/* A quiet supply network: capacity-constrained allocation over illustrative lanes. */
+/* Quiet local supply allocation: decorative, synthetic network. */
 (function(){
 function facilities(w,h){
   const result=[],spacing=132;
@@ -31,48 +31,50 @@ function setup(doc,win){
   if(!canvas||!win.matchMedia)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  let w=0,h=0,network=[],pointer=null,frame=0;
-  function ink(alpha){return 'rgba(76,92,103,'+alpha+')';}
-  function circle(p,r,alpha,outline=false){
-    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);
-    if(outline){ctx.strokeStyle=ink(alpha);ctx.lineWidth=.8;ctx.stroke();}
-    else{ctx.fillStyle=ink(alpha);ctx.fill();}
+  let w=0,h=0,network=[],pointer=null,frame=0,timer=0;
+  function ink(alpha){return 'rgba(76,92,103,'+(alpha*.55)+')';}
+  function circle(p,r,alpha){
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=ink(alpha);ctx.fill();
   }
   function lane(a,b,flow,bend){
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
-    // Fine, slightly bowed curves, with one small transfer point along each lane.
     const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
-    ctx.lineWidth=.65+.24*flow/7;ctx.lineCap='round';
-    ctx.strokeStyle=ink(.095+.10*flow/7);ctx.stroke();
-    const t=.56,m=1-t;
-    const p={x:m*m*a.x+2*m*t*c.x+t*t*b.x,y:m*m*a.y+2*m*t*c.y+t*t*b.y};
-    circle(p,1.2,.17+.09*flow/7);
+    ctx.lineWidth=.65+.15*flow/7;ctx.lineCap='round';
+    ctx.strokeStyle=ink(.12+.08*flow/7);ctx.stroke();
   }
   function draw(){
     frame=0;ctx.clearRect(0,0,w,h);
     if(!enabled.matches||!pointer||!network.length)return;
     const lanes=allocation(network,pointer);
     lanes.forEach((f,i)=>{
-      const bend=(i%2===0?1:-1)*Math.min(14,Math.hypot(f.hub.x-pointer.x,f.hub.y-pointer.y)*.10);
-      lane(f.supplier,f.hub,f.flow,-bend*.5);
-      lane(f.hub,pointer,f.flow,bend);
-      circle(f.supplier,2.1,.24,true);
-      circle(f.hub,2.5,.30);
+      const bend=(i%2===0?1:-1)*Math.min(10,Math.hypot(f.hub.x-pointer.x,f.hub.y-pointer.y)*.08);
+      // Compress the entire illustration around demand without changing the allocation.
+      const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
+      const supplier=local(f.supplier),hub=local(f.hub);
+      lane(supplier,hub,f.flow,-bend*.5);
+      lane(hub,pointer,f.flow,bend);
+      circle(supplier,1.5,.20);
+      circle(hub,1.8,.27);
     });
-    circle(pointer,2,.32);
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
-  function clear(){pointer=null;schedule();}
+  function clear(){pointer=null;if(timer){win.clearTimeout(timer);timer=0;}schedule();}
   function resize(){
     if(frame){win.cancelAnimationFrame(frame);frame=0;}
+    if(timer){win.clearTimeout(timer);timer=0;}
     w=win.innerWidth;h=win.innerHeight;pointer=null;network=[];
     if(!enabled.matches){canvas.width=1;canvas.height=1;return;}
     const dpr=Math.min(win.devicePixelRatio||1,2);
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);network=facilities(w,h);schedule();
   }
-  win.addEventListener('pointermove',e=>{if(!enabled.matches||e.pointerType==='touch')return;pointer={x:e.clientX,y:e.clientY};schedule();},{passive:true});
+  win.addEventListener('pointermove',e=>{
+    if(!enabled.matches||e.pointerType==='touch')return;
+    pointer={x:e.clientX,y:e.clientY};schedule();
+    if(timer)win.clearTimeout(timer);
+    timer=win.setTimeout(()=>{timer=0;pointer=null;schedule();},1600);
+  },{passive:true});
   doc.documentElement.addEventListener('pointerleave',clear);
   win.addEventListener('blur',clear);win.addEventListener('resize',resize,{passive:true});
   if(enabled.addEventListener)enabled.addEventListener('change',resize);else if(enabled.addListener)enabled.addListener(resize);
