@@ -150,26 +150,27 @@ function setup(doc,win){
   'use strict';
   const canvas=doc.getElementById('supply-background');if(!canvas||!win.matchMedia)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
-  const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0,lastDirection=null;
-  const radius=210,hold=3400,fadeTime=750,cycle=1900;
+  const enabled=win.matchMedia('(prefers-reduced-motion: no-preference)');
+  let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0,lastDirection=null,touchMode=false;
+  const hold=3400,fadeTime=750,cycle=1900;
+  function radius(){return touchMode?Math.min(175,w*.43):210;}
   function draw(now){
     frame=0;ctx.clearRect(0,0,w,h);
     if(!enabled.matches||!pointer||!graph)return;
     const age=Math.max(0,now-lastMove);
     if(age>=hold+fadeTime){pointer=null;route=null;return;}
+    const r=radius();
     if(dirty||!route){
       const target=nearestNode(graph,pointer,w,h);
-      if(!route||route.target!==target){route=findRoute(graph,target,w,h,radius,lastDirection);lastDirection=route;started=now;}
+      if(!route||route.target!==target){route=findRoute(graph,target,w,h,r,lastDirection);lastDirection=route;started=now;}
       dirty=false;
     }
-    const opacity=age<=hold?1:1-(age-hold)/fadeTime;
+    const opacity=(age<=hold?1:1-(age-hold)/fadeTime)*(touchMode?.85:1);
     if(now-started>=cycle){
-      route=findRoute(graph,route.target,w,h,radius,lastDirection);
-      lastDirection=route;started=now;
+      route=findRoute(graph,route.target,w,h,r,lastDirection);lastDirection=route;started=now;
     }
     const phase=Math.max(0,now-started)/cycle;
-    paint(ctx,graph,pointer,route,radius,opacity,phase);
+    paint(ctx,graph,pointer,route,r,opacity,phase);
     schedule();
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
@@ -178,18 +179,40 @@ function setup(doc,win){
     pointer=null;route=null;dirty=true;ctx.clearRect(0,0,w,h);
   }
   function resize(){
-    clear();w=win.innerWidth;h=win.innerHeight;graph=null;
+    const width=win.innerWidth,height=win.innerHeight;
+    // Mobile browser address-bar changes often resize only the viewport height.
+    // Preserve an active touch effect across such changes when possible.
+    const preserve=touchMode&&pointer&&width===w&&enabled.matches;
+    if(!preserve)clear();
+    w=width;h=height;graph=null;route=null;dirty=true;
     if(!enabled.matches){canvas.width=1;canvas.height=1;return;}
     const dpr=Math.min(win.devicePixelRatio||1,2);
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);graph=buildGraph(w,h);
+    if(preserve){pointer={x:Math.min(w,pointer.x),y:Math.min(h,pointer.y)};schedule();}
   }
-  win.addEventListener('pointermove',e=>{
-    if(!enabled.matches||e.pointerType==='touch')return;
+  function activate(x,y,touch){
+    if(!enabled.matches)return;
     const now=win.performance.now();
-    if(!pointer)started=now;
-    pointer={x:e.clientX,y:e.clientY};lastMove=now;dirty=true;schedule();
-  },{passive:true});
-  doc.documentElement.addEventListener('pointerleave',clear);
+    if(!pointer||touchMode!==touch){started=now;route=null;}
+    touchMode=touch;pointer={x,y};lastMove=now;dirty=true;schedule();
+  }
+  if(win.PointerEvent){
+    win.addEventListener('pointerdown',e=>{
+      if(e.isPrimary===false)return;
+      activate(e.clientX,e.clientY,e.pointerType==='touch');
+    },{passive:true});
+    win.addEventListener('pointermove',e=>{
+      if(e.isPrimary===false)return;
+      activate(e.clientX,e.clientY,e.pointerType==='touch');
+    },{passive:true});
+  }else{
+    win.addEventListener('mousemove',e=>activate(e.clientX,e.clientY,false),{passive:true});
+    const touch=e=>{const t=e.touches[0];if(t)activate(t.clientX,t.clientY,true);};
+    win.addEventListener('touchstart',touch,{passive:true});
+    win.addEventListener('touchmove',touch,{passive:true});
+  }
+  // Touch release is not hover exit: let the pulse complete, then fade normally.
+  doc.documentElement.addEventListener('pointerleave',e=>{if(!touchMode&&e.pointerType!=='touch')clear();});
   win.addEventListener('blur',clear);win.addEventListener('resize',resize,{passive:true});
   if(enabled.addEventListener)enabled.addEventListener('change',resize);else if(enabled.addListener)enabled.addListener(resize);
   resize();
