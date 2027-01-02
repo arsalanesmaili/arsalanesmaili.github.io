@@ -1,4 +1,4 @@
-/* A small, capacity-constrained supply network: suppliers, hubs and demand. */
+/* Quiet local supply allocation: decorative, synthetic network. */
 (function(){
 function facilities(w,h){
   const result=[],spacing=132;
@@ -12,41 +12,53 @@ function facilities(w,h){
   return result;
 }
 
-function nearbyCandidates(network,demand){
-  const candidates=network.map(f=>({...f,unitCost:f.fixedCost+Math.hypot(f.hub.x-demand.x,f.hub.y-demand.y)})).sort((a,b)=>a.unitCost-b.unitCost).slice(0,3);
-  let remaining=10;
-  return candidates.map(f=>{const flow=Math.min(remaining,f.capacity);remaining-=flow;return {...f,flow};});
+function allocation(network,demand){
+  // Independent supplier-to-hub lanes, each with its own capacity.
+  // Greedy allocation in increasing unit cost is optimal for this linear model.
+  const candidates=network.map(f=>({...f,unitCost:f.fixedCost+Math.hypot(f.hub.x-demand.x,f.hub.y-demand.y)})).sort((a,b)=>a.unitCost-b.unitCost);
+  let remaining=10;const result=[];
+  for(const f of candidates){
+    const flow=Math.min(remaining,f.capacity);
+    if(flow>0)result.push({...f,flow});
+    remaining-=flow;if(!remaining)break;
+  }
+  return result;
 }
-function renderNetwork(ctx,network,pointer){
-  const lanes=nearbyCandidates(network,pointer);
-  const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
-  const ink=a=>'rgba(76,92,103,'+a+')';
-  function lane(a,b,alpha,bend,width){
-    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo((a.x+b.x)/2-dy/len*bend,(a.y+b.y)/2+dx/len*bend,b.x,b.y);
-    ctx.strokeStyle=ink(alpha);ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke();
+
+function backdrop(ctx,network,pointer,selected){
+  const scale=.68;
+  const local=p=>({x:pointer.x+(p.x-pointer.x)*scale,y:pointer.y+(p.y-pointer.y)*scale});
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  // Same supplier/hub geometry as the active allocation, plus nearby illustrative
+  // hub-to-hub connectivity. The latter is context, not an extra allocation lane.
+  const close=network.slice().sort((a,b)=>distance(a.hub,pointer)-distance(b.hub,pointer)).slice(0,6);
+  const facilities=close.slice();
+  for(const f of selected)if(!facilities.some(a=>a.hub===f.hub))facilities.push(f);
+  const points=facilities.map(f=>({h:local(f.hub),s:local(f.supplier),active:selected.some(a=>a.hub===f.hub)}));
+  function edge(a,b,alpha){
+    if(distance(a,b)<1)return;
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    ctx.lineWidth=.65;ctx.strokeStyle='rgba(76,92,103,'+alpha+')';ctx.stroke();
   }
-  function hub(p,active,preferred){
-    ctx.beginPath();ctx.arc(p.x,p.y,3.4,0,Math.PI*2);
-    ctx.fillStyle='#fafaf9';ctx.fill();ctx.strokeStyle=ink(preferred?.62:active?.43:.24);ctx.lineWidth=.9;ctx.stroke();
-    if(active){ctx.beginPath();ctx.arc(p.x,p.y,1.25,0,Math.PI*2);ctx.fillStyle=ink(preferred?.65:.45);ctx.fill();}
+  const links=new Set();
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    if(!p.active){edge(p.s,p.h,.12);edge(p.h,pointer,.075);}
+    const near=points.map((q,j)=>({j,d:distance(p.h,q.h)})).filter(q=>q.j!==i&&q.d<108).sort((a,b)=>a.d-b.d).slice(0,2);
+    for(const q of near){
+      const key=[Math.min(i,q.j),Math.max(i,q.j)].join(':');
+      if(!links.has(key)){links.add(key);edge(p.h,points[q.j].h,.125);}
+    }
   }
-  function supplier(p,active){
-    ctx.fillStyle='#fafaf9';ctx.fillRect(p.x-2.4,p.y-2.4,4.8,4.8);
-    ctx.strokeStyle=ink(active?.43:.23);ctx.lineWidth=.85;ctx.strokeRect(p.x-2.4,p.y-2.4,4.8,4.8);
+  for(const p of points){
+    if(p.active)continue;
+    for(const q of [p.h,p.s]){
+      ctx.beginPath();ctx.arc(q.x,q.y,1.15,0,Math.PI*2);
+      ctx.fillStyle='rgba(76,92,103,.19)';ctx.fill();
+    }
   }
-  const points=lanes.map((f,i)=>({...f,index:i,s:local(f.supplier),h:local(f.hub)}));
-  // Draw unselected alternatives first. Three branches make the network visible,
-  // while only the two allocated supply chains receive stronger contrast.
-  for(const f of points.slice().reverse()){
-    const bend=(f.index%2===0?1:-1)*Math.min(7,Math.hypot(f.h.x-pointer.x,f.h.y-pointer.y)*.08);
-    lane(f.s,f.h,f.flow?.15:.07,-bend*.5,.75);
-    lane(f.h,pointer,f.index===0?.24:f.flow?.14:.07,bend,f.index===0?.95:.7);
-  }
-  for(const f of points){supplier(f.s,!!f.flow);hub(f.h,!!f.flow,f.index===0);}
-  // One small destination ring completes the supplier–hub–demand hierarchy.
-  ctx.beginPath();ctx.arc(pointer.x,pointer.y,2.8,0,Math.PI*2);ctx.fillStyle='#fafaf9';ctx.fill();ctx.strokeStyle=ink(.44);ctx.lineWidth=.85;ctx.stroke();
 }
+
 function setup(doc,win){
   'use strict';
   const canvas=doc.getElementById('supply-background');
@@ -54,10 +66,32 @@ function setup(doc,win){
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let w=0,h=0,network=[],pointer=null,frame=0,timer=0;
+  function ink(alpha){return 'rgba(76,92,103,'+(alpha*.80)+')';}
+  function circle(p,r,alpha){
+    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=ink(alpha);ctx.fill();
+  }
+  function lane(a,b,flow,bend,accent=1){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
+    const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
+    ctx.lineWidth=.65+.15*flow/7;ctx.lineCap='round';
+    ctx.strokeStyle=ink((.12+.08*flow/7)*accent);ctx.stroke();
+  }
   function draw(){
     frame=0;ctx.clearRect(0,0,w,h);
     if(!enabled.matches||!pointer||!network.length)return;
-    renderNetwork(ctx,network,pointer);
+    const lanes=allocation(network,pointer);
+    backdrop(ctx,network,pointer,lanes);
+    lanes.forEach((f,i)=>{
+      const bend=(i%2===0?1:-1)*Math.min(10,Math.hypot(f.hub.x-pointer.x,f.hub.y-pointer.y)*.08);
+      // Compress the entire illustration around demand without changing the allocation.
+      const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
+      const supplier=local(f.supplier),hub=local(f.hub);
+      lane(supplier,hub,f.flow,-bend*.5);
+      lane(hub,pointer,f.flow,bend,i===0?1.8:1);
+      circle(supplier,1.5,.20);
+      circle(hub,1.8,i===0?.46:.27);
+    });
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
   function clear(){pointer=null;if(timer){win.clearTimeout(timer);timer=0;}schedule();}
@@ -81,6 +115,5 @@ function setup(doc,win){
   if(enabled.addEventListener)enabled.addEventListener('change',resize);else if(enabled.addListener)enabled.addListener(resize);
   resize();
 }
-
 setup(document,window);
 })();
