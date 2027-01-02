@@ -1,114 +1,163 @@
-/* Quiet local supply allocation: decorative, synthetic network. */
+/* Cursor-revealed synthetic network; weighted shortest path and animated flow pulse. */
 (function(){
-function facilities(w,h){
-  const result=[],spacing=132;
-  const noise=(x,y,k)=>{const v=Math.sin(x*127.1+y*311.7+k*74.7)*43758.5453;return v-Math.floor(v);};
-  for(let j=-1;j<=Math.ceil(h/spacing);j++)for(let i=-1;i<=Math.ceil(w/spacing);i++){
-    const hub={x:(i+.5+(j%2)*.25)*spacing+(noise(i,j,1)-.5)*36,y:(j+.5)*spacing+(noise(i,j,2)-.5)*36};
-    const angle=noise(i,j,3)*Math.PI*2,len=46+noise(i,j,4)*20;
-    const supplier={x:hub.x+Math.cos(angle)*len,y:hub.y+Math.sin(angle)*len};
-    result.push({hub,supplier,capacity:5+Math.floor(noise(i,j,5)*3),fixedCost:len*.45+noise(i,j,6)*14});
+function buildGraph(w,h){
+  const spacing=43,cols=Math.ceil(w/spacing)+3,rows=Math.ceil(h/spacing)+3;
+  const nodes=[],edges=[],adj=[];
+  function rand(i,j,k){const z=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return z-Math.floor(z);}
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    nodes.push({x:(i-1)*spacing+(rand(i,j,1)-.5)*20,y:(j-1)*spacing+(rand(i,j,2)-.5)*20});
+    adj.push([]);
   }
-  return result;
-}
-
-function allocation(network,demand){
-  // Independent supplier-to-hub lanes, each with its own capacity.
-  // Greedy allocation in increasing unit cost is optimal for this linear model.
-  const candidates=network.map(f=>({...f,unitCost:f.fixedCost+Math.hypot(f.hub.x-demand.x,f.hub.y-demand.y)})).sort((a,b)=>a.unitCost-b.unitCost);
-  let remaining=10;const result=[];
-  for(const f of candidates){
-    const flow=Math.min(remaining,f.capacity);
-    if(flow>0)result.push({...f,flow});
-    remaining-=flow;if(!remaining)break;
+  function link(a,b){
+    const p=nodes[a],q=nodes[b],length=Math.hypot(p.x-q.x,p.y-q.y);
+    const cost=length*(1+.38*rand(a,b,3));
+    edges.push({a,b,length,cost});adj[a].push({to:b,cost});adj[b].push({to:a,cost});
   }
-  return result;
-}
-
-function backdrop(ctx,network,pointer,selected){
-  const scale=.68;
-  const local=p=>({x:pointer.x+(p.x-pointer.x)*scale,y:pointer.y+(p.y-pointer.y)*scale});
-  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  // Same supplier/hub geometry as the active allocation, plus nearby illustrative
-  // hub-to-hub connectivity. The latter is context, not an extra allocation lane.
-  const close=network.slice().sort((a,b)=>distance(a.hub,pointer)-distance(b.hub,pointer)).slice(0,6);
-  const facilities=close.slice();
-  for(const f of selected)if(!facilities.some(a=>a.hub===f.hub))facilities.push(f);
-  const points=facilities.map(f=>({h:local(f.hub),s:local(f.supplier),active:selected.some(a=>a.hub===f.hub)}));
-  function edge(a,b,alpha){
-    if(distance(a,b)<1)return;
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-    ctx.lineWidth=.65;ctx.strokeStyle='rgba(76,92,103,'+alpha+')';ctx.stroke();
-  }
-  const links=new Set();
-  for(let i=0;i<points.length;i++){
-    const p=points[i];
-    if(!p.active){edge(p.s,p.h,.12);edge(p.h,pointer,.075);}
-    const near=points.map((q,j)=>({j,d:distance(p.h,q.h)})).filter(q=>q.j!==i&&q.d<108).sort((a,b)=>a.d-b.d).slice(0,2);
-    for(const q of near){
-      const key=[Math.min(i,q.j),Math.max(i,q.j)].join(':');
-      if(!links.has(key)){links.add(key);edge(p.h,points[q.j].h,.125);}
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const a=j*cols+i;
+    if(i+1<cols)link(a,a+1);
+    if(j+1<rows)link(a,a+cols);
+    if(i+1<cols&&j+1<rows&&rand(i,j,4)>.38){
+      if(rand(i,j,5)>.5)link(a,a+cols+1);else link(a+1,a+cols);
     }
   }
-  for(const p of points){
-    if(p.active)continue;
-    for(const q of [p.h,p.s]){
-      ctx.beginPath();ctx.arc(q.x,q.y,1.15,0,Math.PI*2);
-      ctx.fillStyle='rgba(76,92,103,.19)';ctx.fill();
+  return {nodes,edges,adj,spacing};
+}
+
+function findRoute(graph,pointer,w,h,radius){
+  const nodes=graph.nodes;
+  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const local=[];
+  for(let i=0;i<nodes.length;i++)if(d(nodes[i],pointer)<radius+4)local.push(i);
+  if(local.length<2)return {ids:[],points:[]};
+  const allowed=new Set(local);
+  // Choose an upstream source well inside the illuminated neighborhood.
+  const sx=pointer.x+(pointer.x<radius*.7?1:-1)*radius*.65;
+  const sy=pointer.y+(pointer.y<radius*.35?1:-1)*radius*.32;
+  const origin={x:Math.max(5,Math.min(w-5,sx)),y:Math.max(5,Math.min(h-5,sy))};
+  let source=local[0],best=Infinity;
+  for(const i of local){
+    const n=nodes[i],range=d(n,pointer);
+    if(range<radius*.42||range>radius*.86||n.x<0||n.x>w||n.y<0||n.y>h)continue;
+    const z=d(n,origin);if(z<best){best=z;source=i;}
+  }
+  // Attach the cursor as a temporary demand node to the three closest nodes.
+  const terminals=local.slice().sort((a,b)=>d(nodes[a],pointer)-d(nodes[b],pointer)).slice(0,3);
+  const dist=new Map(local.map(i=>[i,Infinity])),parent=new Map(),seen=new Set();
+  dist.set(source,0);
+  for(let count=0;count<local.length;count++){
+    let u=-1,low=Infinity;
+    for(const i of local)if(!seen.has(i)&&dist.get(i)<low){low=dist.get(i);u=i;}
+    if(u<0)break;
+    seen.add(u);
+    for(const e of graph.adj[u]){
+      if(!allowed.has(e.to)||seen.has(e.to))continue;
+      const alt=low+e.cost;
+      if(alt<dist.get(e.to)){dist.set(e.to,alt);parent.set(e.to,u);}
     }
   }
+  let target=-1,total=Infinity;
+  for(const i of terminals){const z=dist.get(i)+1.1*d(nodes[i],pointer);if(z<total){total=z;target=i;}}
+  if(target<0)return {ids:[],points:[]};
+  const ids=[target];
+  while(ids[ids.length-1]!==source){
+    const prev=parent.get(ids[ids.length-1]);if(prev===undefined)return {ids:[],points:[]};
+    ids.push(prev);
+  }
+  ids.reverse();
+  return {ids,points:ids.map(i=>nodes[i]).concat([{x:pointer.x,y:pointer.y}]),source,target,cost:total};
+}
+
+function paint(ctx,graph,pointer,route,radius,opacity,phase){
+  const ink=a=>'rgba(76,92,103,'+Math.max(0,Math.min(1,a*opacity))+')';
+  const fade=p=>{const t=Math.max(0,1-Math.hypot(p.x-pointer.x,p.y-pointer.y)/radius);return t*t*(3-2*t);};
+  const weights=graph.nodes.map(fade);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  // The graph is fixed in space; the cursor reveals a softly fading neighborhood.
+  for(const e of graph.edges){
+    const a=weights[e.a],b=weights[e.b];
+    if(a<=0&&b<=0)continue;
+    const p=graph.nodes[e.a],q=graph.nodes[e.b];
+    const gradient=ctx.createLinearGradient(p.x,p.y,q.x,q.y);
+    gradient.addColorStop(0,ink(.18*a));gradient.addColorStop(1,ink(.18*b));
+    ctx.strokeStyle=gradient;ctx.lineWidth=.75;
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  }
+  for(let i=0;i<graph.nodes.length;i++){
+    const a=weights[i];if(a<.015)continue;
+    const p=graph.nodes[i];ctx.beginPath();ctx.arc(p.x,p.y,1.35,0,Math.PI*2);
+    ctx.fillStyle=ink(.26*a);ctx.fill();
+  }
+  const points=route.points;
+  if(points.length<2)return;
+  // Highlight edges of the same graph, ending at the exact cursor position.
+  ctx.lineWidth=1.05;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.y-a.y);
+    if(len<.01)continue;
+    const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
+    g.addColorStop(0,ink(.12+.18*fade(a)));g.addColorStop(1,ink(.12+.18*fade(b)));
+    ctx.strokeStyle=g;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  }
+  const cumulative=[0];
+  for(let i=1;i<points.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
+  const total=cumulative[cumulative.length-1];if(total<1)return;
+  // A single quiet pulse traverses the route, with a short tapered trail.
+  const travel=phase*total;
+  const visibility=Math.min(1,phase/.07,(1-phase)/.06);
+  if(visibility<=0)return;
+  function at(s){
+    s=Math.max(0,Math.min(total,s));
+    let i=1;while(i<cumulative.length-1&&cumulative[i]<s)i++;
+    const a=points[i-1],b=points[i],t=(s-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
+    return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  }
+  const trail=27;
+  for(let j=0;j<12;j++){
+    const a=Math.max(0,travel-trail+(j/12)*trail),b=Math.max(0,travel-trail+((j+1)/12)*trail);
+    if(b<=a)continue;
+    const p=at(a),q=at(b);
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+    ctx.lineWidth=1.6;ctx.strokeStyle=ink(.45*visibility*((j+1)/12)**1.6);ctx.stroke();
+  }
+  const p=at(travel);ctx.beginPath();ctx.arc(p.x,p.y,1.9,0,Math.PI*2);
+  ctx.fillStyle=ink(.68*visibility);ctx.fill();
 }
 
 function setup(doc,win){
   'use strict';
-  const canvas=doc.getElementById('supply-background');
-  if(!canvas||!win.matchMedia)return;
+  const canvas=doc.getElementById('supply-background');if(!canvas||!win.matchMedia)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  let w=0,h=0,network=[],pointer=null,frame=0,timer=0;
-  function ink(alpha){return 'rgba(76,92,103,'+(alpha*.80)+')';}
-  function circle(p,r,alpha){
-    ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=ink(alpha);ctx.fill();
-  }
-  function lane(a,b,flow,bend,accent=1){
-    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
-    const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
-    ctx.lineWidth=.65+.15*flow/7;ctx.lineCap='round';
-    ctx.strokeStyle=ink((.12+.08*flow/7)*accent);ctx.stroke();
-  }
-  function draw(){
+  let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0;
+  const radius=220,hold=3400,fadeTime=650,cycle=1600;
+  function draw(now){
     frame=0;ctx.clearRect(0,0,w,h);
-    if(!enabled.matches||!pointer||!network.length)return;
-    const lanes=allocation(network,pointer);
-    backdrop(ctx,network,pointer,lanes);
-    lanes.forEach((f,i)=>{
-      const bend=(i%2===0?1:-1)*Math.min(10,Math.hypot(f.hub.x-pointer.x,f.hub.y-pointer.y)*.08);
-      // Compress the entire illustration around demand without changing the allocation.
-      const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
-      const supplier=local(f.supplier),hub=local(f.hub);
-      lane(supplier,hub,f.flow,-bend*.5);
-      lane(hub,pointer,f.flow,bend,i===0?1.8:1);
-      circle(supplier,1.5,.20);
-      circle(hub,1.8,i===0?.46:.27);
-    });
+    if(!enabled.matches||!pointer||!graph)return;
+    const age=Math.max(0,now-lastMove);
+    if(age>=hold+fadeTime){pointer=null;route=null;return;}
+    if(dirty||!route){route=findRoute(graph,pointer,w,h,radius);dirty=false;}
+    const opacity=age<=hold?1:1-(age-hold)/fadeTime;
+    const phase=((Math.max(0,now-started)%cycle)/cycle);
+    paint(ctx,graph,pointer,route,radius,opacity,phase);
+    schedule();
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
-  function clear(){pointer=null;if(timer){win.clearTimeout(timer);timer=0;}schedule();}
-  function resize(){
+  function clear(){
     if(frame){win.cancelAnimationFrame(frame);frame=0;}
-    if(timer){win.clearTimeout(timer);timer=0;}
-    w=win.innerWidth;h=win.innerHeight;pointer=null;network=[];
+    pointer=null;route=null;dirty=true;ctx.clearRect(0,0,w,h);
+  }
+  function resize(){
+    clear();w=win.innerWidth;h=win.innerHeight;graph=null;
     if(!enabled.matches){canvas.width=1;canvas.height=1;return;}
     const dpr=Math.min(win.devicePixelRatio||1,2);
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);network=facilities(w,h);schedule();
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);graph=buildGraph(w,h);
   }
   win.addEventListener('pointermove',e=>{
     if(!enabled.matches||e.pointerType==='touch')return;
-    pointer={x:e.clientX,y:e.clientY};schedule();
-    if(timer)win.clearTimeout(timer);
-    timer=win.setTimeout(()=>{timer=0;pointer=null;schedule();},1600);
+    const now=win.performance.now();
+    if(!pointer)started=now;
+    pointer={x:e.clientX,y:e.clientY};lastMove=now;dirty=true;schedule();
   },{passive:true});
   doc.documentElement.addEventListener('pointerleave',clear);
   win.addEventListener('blur',clear);win.addEventListener('resize',resize,{passive:true});
