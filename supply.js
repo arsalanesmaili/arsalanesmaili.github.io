@@ -36,12 +36,12 @@ function setup(doc,win){
   function circle(p,r,alpha){
     ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=ink(alpha);ctx.fill();
   }
-  function lane(a,b,flow,bend){
+  function lane(a,b,flow,bend,accent=1){
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
     const c={x:(a.x+b.x)/2-dy/len*bend,y:(a.y+b.y)/2+dx/len*bend};
     ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(c.x,c.y,b.x,b.y);
     ctx.lineWidth=.65+.15*flow/7;ctx.lineCap='round';
-    ctx.strokeStyle=ink(.12+.08*flow/7);ctx.stroke();
+    ctx.strokeStyle=ink((.12+.08*flow/7)*accent);ctx.stroke();
   }
   function draw(){
     frame=0;ctx.clearRect(0,0,w,h);
@@ -53,9 +53,9 @@ function setup(doc,win){
       const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
       const supplier=local(f.supplier),hub=local(f.hub);
       lane(supplier,hub,f.flow,-bend*.5);
-      lane(hub,pointer,f.flow,bend);
+      lane(hub,pointer,f.flow,bend,i===0?1.65:1);
       circle(supplier,1.5,.20);
-      circle(hub,1.8,.27);
+      circle(hub,1.8,i===0?.42:.27);
     });
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
