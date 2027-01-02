@@ -35,7 +35,7 @@ function nearestNode(graph,pointer,w,h){
   return target;
 }
 
-function findRoute(graph,target,w,h,radius){
+function findRoute(graph,target,w,h,radius,previous=null,random=Math.random){
   const nodes=graph.nodes,empty={ids:[],points:[],target};
   if(target<0)return empty;
   const destination=nodes[target],d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -43,38 +43,51 @@ function findRoute(graph,target,w,h,radius){
   for(let i=0;i<nodes.length;i++)if(d(nodes[i],destination)<radius&&nodes[i].x>=0&&nodes[i].x<=w&&nodes[i].y>=0&&nodes[i].y<=h)local.push(i);
   if(local.length<2)return empty;
   const allowed=new Set(local);
-  const sx=destination.x+(destination.x<radius*.7?1:-1)*radius*.65;
-  const sy=destination.y+(destination.y<radius*.35?1:-1)*radius*.32;
-  const origin={x:Math.max(5,Math.min(w-5,sx)),y:Math.max(5,Math.min(h-5,sy))};
-  let source=-1,best=Infinity;
-  for(const i of local){
-    if(i===target)continue;
-    const range=d(nodes[i],destination);
-    if(range<radius*.42||range>radius*.86)continue;
-    const z=d(nodes[i],origin);if(z<best){best=z;source=i;}
-  }
-  if(source<0)source=local.filter(i=>i!==target).sort((a,b)=>d(nodes[a],origin)-d(nodes[b],origin))[0];
-  const dist=new Map(local.map(i=>[i,Infinity])),parent=new Map(),seen=new Set();
-  dist.set(source,0);
+  // Solve toward the destination first, so every candidate origin is reachable
+  // and its eventual route is an actual minimum-cost graph path.
+  const dist=new Map(local.map(i=>[i,Infinity])),next=new Map(),seen=new Set();
+  dist.set(target,0);
   for(let count=0;count<local.length;count++){
     let u=-1,low=Infinity;
     for(const i of local)if(!seen.has(i)&&dist.get(i)<low){low=dist.get(i);u=i;}
-    if(u<0||u===target)break;
+    if(u<0)break;
     seen.add(u);
     for(const e of graph.adj[u]){
       if(!allowed.has(e.to)||seen.has(e.to))continue;
       const alt=low+e.cost;
-      if(alt<dist.get(e.to)){dist.set(e.to,alt);parent.set(e.to,u);}
+      if(alt<dist.get(e.to)){dist.set(e.to,alt);next.set(e.to,u);}
     }
   }
-  if(!Number.isFinite(dist.get(target)))return empty;
-  const ids=[target];
-  while(ids[ids.length-1]!==source){
-    const prev=parent.get(ids[ids.length-1]);if(prev===undefined)return empty;
-    ids.push(prev);
+  function sector(p){return (Math.round(Math.atan2(p.y-destination.y,p.x-destination.x)/(Math.PI/4))+8)%8;}
+  const candidates=[];
+  for(const i of local){
+    if(i===target||!Number.isFinite(dist.get(i)))continue;
+    const range=d(nodes[i],destination);
+    let u=i;
+    while(next.has(u)&&next.get(u)!==target)u=next.get(u);
+    if(next.get(u)!==target)continue;
+    candidates.push({source:i,range,sector:sector(nodes[i]),arrival:sector(nodes[u])});
   }
-  ids.reverse();
-  return {ids,points:ids.map(i=>nodes[i]),source,target,cost:dist.get(target)};
+  if(!candidates.length)return empty;
+  let pool=candidates.filter(c=>c.range>=radius*.40&&c.range<=radius*.75);
+  if(!pool.length)pool=candidates;
+  // Avoid repeating the origin direction AND the final approach when possible.
+  if(previous){
+    const different=pool.filter(c=>c.sector!==previous.sector&&c.arrival!==previous.arrival);
+    const differentArrival=pool.filter(c=>c.arrival!==previous.arrival);
+    const differentOrigin=pool.filter(c=>c.sector!==previous.sector);
+    if(different.length)pool=different;else if(differentArrival.length)pool=differentArrival;else if(differentOrigin.length)pool=differentOrigin;
+  }
+  // Sample an available direction uniformly rather than favoring dense sectors.
+  const sectors=[...new Set(pool.map(c=>c.sector))];
+  const chosenSector=sectors[Math.min(sectors.length-1,Math.floor(random()*sectors.length))];
+  pool=pool.filter(c=>c.sector===chosenSector);
+  const chosen=pool[Math.min(pool.length-1,Math.floor(random()*pool.length))];
+  const ids=[chosen.source];
+  while(ids[ids.length-1]!==target){
+    const n=next.get(ids[ids.length-1]);if(n===undefined)return empty;ids.push(n);
+  }
+  return {ids,points:ids.map(i=>nodes[i]),source:chosen.source,target,cost:dist.get(chosen.source),sector:chosen.sector,arrival:chosen.arrival};
 }
 
 function paint(ctx,graph,pointer,route,radius,opacity,phase){
@@ -88,14 +101,14 @@ function paint(ctx,graph,pointer,route,radius,opacity,phase){
     if(a<=0&&b<=0)continue;
     const p=graph.nodes[e.a],q=graph.nodes[e.b];
     const gradient=ctx.createLinearGradient(p.x,p.y,q.x,q.y);
-    gradient.addColorStop(0,ink(.115*a));gradient.addColorStop(1,ink(.115*b));
+    gradient.addColorStop(0,ink(.09*a));gradient.addColorStop(1,ink(.09*b));
     ctx.strokeStyle=gradient;ctx.lineWidth=.65;
     ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
   }
   for(let i=0;i<graph.nodes.length;i++){
     const a=weights[i];if(a<.015)continue;
     const p=graph.nodes[i];ctx.beginPath();ctx.arc(p.x,p.y,1.15,0,Math.PI*2);
-    ctx.fillStyle=ink(.19*a);ctx.fill();
+    ctx.fillStyle=ink(.16*a);ctx.fill();
   }
   const points=route.points;
   if(points.length<2)return;
@@ -105,7 +118,7 @@ function paint(ctx,graph,pointer,route,radius,opacity,phase){
     const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.y-a.y);
     if(len<.01)continue;
     const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
-    g.addColorStop(0,ink(.075+.15*fade(a)));g.addColorStop(1,ink(.075+.15*fade(b)));
+    g.addColorStop(0,ink(.055+.13*fade(a)));g.addColorStop(1,ink(.055+.13*fade(b)));
     ctx.strokeStyle=g;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
   }
   const cumulative=[0];
@@ -138,7 +151,7 @@ function setup(doc,win){
   const canvas=doc.getElementById('supply-background');if(!canvas||!win.matchMedia)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0;
+  let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0,lastDirection=null;
   const radius=210,hold=3400,fadeTime=750,cycle=1900;
   function draw(now){
     frame=0;ctx.clearRect(0,0,w,h);
@@ -147,11 +160,15 @@ function setup(doc,win){
     if(age>=hold+fadeTime){pointer=null;route=null;return;}
     if(dirty||!route){
       const target=nearestNode(graph,pointer,w,h);
-      if(!route||route.target!==target){route=findRoute(graph,target,w,h,radius);started=now;}
+      if(!route||route.target!==target){route=findRoute(graph,target,w,h,radius,lastDirection);lastDirection=route;started=now;}
       dirty=false;
     }
     const opacity=age<=hold?1:1-(age-hold)/fadeTime;
-    const phase=((Math.max(0,now-started)%cycle)/cycle);
+    if(now-started>=cycle){
+      route=findRoute(graph,route.target,w,h,radius,lastDirection);
+      lastDirection=route;started=now;
+    }
+    const phase=Math.max(0,now-started)/cycle;
     paint(ctx,graph,pointer,route,radius,opacity,phase);
     schedule();
   }
