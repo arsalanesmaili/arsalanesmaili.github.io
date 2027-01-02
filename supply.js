@@ -24,31 +24,42 @@ function buildGraph(w,h){
   return {nodes,edges,adj,spacing};
 }
 
-function findRoute(graph,pointer,w,h,radius){
-  const nodes=graph.nodes;
-  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const local=[];
-  for(let i=0;i<nodes.length;i++)if(d(nodes[i],pointer)<radius+4)local.push(i);
-  if(local.length<2)return {ids:[],points:[]};
-  const allowed=new Set(local);
-  // Choose an upstream source well inside the illuminated neighborhood.
-  const sx=pointer.x+(pointer.x<radius*.7?1:-1)*radius*.65;
-  const sy=pointer.y+(pointer.y<radius*.35?1:-1)*radius*.32;
-  const origin={x:Math.max(5,Math.min(w-5,sx)),y:Math.max(5,Math.min(h-5,sy))};
-  let source=local[0],best=Infinity;
-  for(const i of local){
-    const n=nodes[i],range=d(n,pointer);
-    if(range<radius*.42||range>radius*.86||n.x<0||n.x>w||n.y<0||n.y>h)continue;
-    const z=d(n,origin);if(z<best){best=z;source=i;}
+function nearestNode(graph,pointer,w,h){
+  let target=-1,best=Infinity;
+  for(let i=0;i<graph.nodes.length;i++){
+    const p=graph.nodes[i];
+    if(p.x<0||p.y<0||p.x>w||p.y>h)continue;
+    const d=(p.x-pointer.x)**2+(p.y-pointer.y)**2;
+    if(d<best){best=d;target=i;}
   }
-  // Attach the cursor as a temporary demand node to the three closest nodes.
-  const terminals=local.slice().sort((a,b)=>d(nodes[a],pointer)-d(nodes[b],pointer)).slice(0,3);
+  return target;
+}
+
+function findRoute(graph,target,w,h,radius){
+  const nodes=graph.nodes,empty={ids:[],points:[],target};
+  if(target<0)return empty;
+  const destination=nodes[target],d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const local=[];
+  for(let i=0;i<nodes.length;i++)if(d(nodes[i],destination)<radius&&nodes[i].x>=0&&nodes[i].x<=w&&nodes[i].y>=0&&nodes[i].y<=h)local.push(i);
+  if(local.length<2)return empty;
+  const allowed=new Set(local);
+  const sx=destination.x+(destination.x<radius*.7?1:-1)*radius*.65;
+  const sy=destination.y+(destination.y<radius*.35?1:-1)*radius*.32;
+  const origin={x:Math.max(5,Math.min(w-5,sx)),y:Math.max(5,Math.min(h-5,sy))};
+  let source=-1,best=Infinity;
+  for(const i of local){
+    if(i===target)continue;
+    const range=d(nodes[i],destination);
+    if(range<radius*.42||range>radius*.86)continue;
+    const z=d(nodes[i],origin);if(z<best){best=z;source=i;}
+  }
+  if(source<0)source=local.filter(i=>i!==target).sort((a,b)=>d(nodes[a],origin)-d(nodes[b],origin))[0];
   const dist=new Map(local.map(i=>[i,Infinity])),parent=new Map(),seen=new Set();
   dist.set(source,0);
   for(let count=0;count<local.length;count++){
     let u=-1,low=Infinity;
     for(const i of local)if(!seen.has(i)&&dist.get(i)<low){low=dist.get(i);u=i;}
-    if(u<0)break;
+    if(u<0||u===target)break;
     seen.add(u);
     for(const e of graph.adj[u]){
       if(!allowed.has(e.to)||seen.has(e.to))continue;
@@ -56,16 +67,14 @@ function findRoute(graph,pointer,w,h,radius){
       if(alt<dist.get(e.to)){dist.set(e.to,alt);parent.set(e.to,u);}
     }
   }
-  let target=-1,total=Infinity;
-  for(const i of terminals){const z=dist.get(i)+1.1*d(nodes[i],pointer);if(z<total){total=z;target=i;}}
-  if(target<0)return {ids:[],points:[]};
+  if(!Number.isFinite(dist.get(target)))return empty;
   const ids=[target];
   while(ids[ids.length-1]!==source){
-    const prev=parent.get(ids[ids.length-1]);if(prev===undefined)return {ids:[],points:[]};
+    const prev=parent.get(ids[ids.length-1]);if(prev===undefined)return empty;
     ids.push(prev);
   }
   ids.reverse();
-  return {ids,points:ids.map(i=>nodes[i]).concat([{x:pointer.x,y:pointer.y}]),source,target,cost:total};
+  return {ids,points:ids.map(i=>nodes[i]),source,target,cost:dist.get(target)};
 }
 
 function paint(ctx,graph,pointer,route,radius,opacity,phase){
@@ -79,32 +88,32 @@ function paint(ctx,graph,pointer,route,radius,opacity,phase){
     if(a<=0&&b<=0)continue;
     const p=graph.nodes[e.a],q=graph.nodes[e.b];
     const gradient=ctx.createLinearGradient(p.x,p.y,q.x,q.y);
-    gradient.addColorStop(0,ink(.18*a));gradient.addColorStop(1,ink(.18*b));
-    ctx.strokeStyle=gradient;ctx.lineWidth=.75;
+    gradient.addColorStop(0,ink(.115*a));gradient.addColorStop(1,ink(.115*b));
+    ctx.strokeStyle=gradient;ctx.lineWidth=.65;
     ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
   }
   for(let i=0;i<graph.nodes.length;i++){
     const a=weights[i];if(a<.015)continue;
-    const p=graph.nodes[i];ctx.beginPath();ctx.arc(p.x,p.y,1.35,0,Math.PI*2);
-    ctx.fillStyle=ink(.26*a);ctx.fill();
+    const p=graph.nodes[i];ctx.beginPath();ctx.arc(p.x,p.y,1.15,0,Math.PI*2);
+    ctx.fillStyle=ink(.19*a);ctx.fill();
   }
   const points=route.points;
   if(points.length<2)return;
-  // Highlight edges of the same graph, ending at the exact cursor position.
-  ctx.lineWidth=1.05;
+  // Every highlighted segment is an existing edge, ending at the snapped graph node.
+  ctx.lineWidth=.9;
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.y-a.y);
     if(len<.01)continue;
     const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
-    g.addColorStop(0,ink(.12+.18*fade(a)));g.addColorStop(1,ink(.12+.18*fade(b)));
+    g.addColorStop(0,ink(.075+.15*fade(a)));g.addColorStop(1,ink(.075+.15*fade(b)));
     ctx.strokeStyle=g;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
   }
   const cumulative=[0];
   for(let i=1;i<points.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
   const total=cumulative[cumulative.length-1];if(total<1)return;
   // A single quiet pulse traverses the route, with a short tapered trail.
-  const travel=phase*total;
-  const visibility=Math.min(1,phase/.07,(1-phase)/.06);
+  const travel=Math.min(1,phase/.90)*total;
+  const visibility=Math.min(1,phase/.07,(1-phase)/.10);
   if(visibility<=0)return;
   function at(s){
     s=Math.max(0,Math.min(total,s));
@@ -112,16 +121,16 @@ function paint(ctx,graph,pointer,route,radius,opacity,phase){
     const a=points[i-1],b=points[i],t=(s-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
     return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
   }
-  const trail=27;
+  const trail=22;
   for(let j=0;j<12;j++){
     const a=Math.max(0,travel-trail+(j/12)*trail),b=Math.max(0,travel-trail+((j+1)/12)*trail);
     if(b<=a)continue;
     const p=at(a),q=at(b);
     ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
-    ctx.lineWidth=1.6;ctx.strokeStyle=ink(.45*visibility*((j+1)/12)**1.6);ctx.stroke();
+    ctx.lineWidth=1.2;ctx.strokeStyle=ink(.30*visibility*((j+1)/12)**1.6);ctx.stroke();
   }
-  const p=at(travel);ctx.beginPath();ctx.arc(p.x,p.y,1.9,0,Math.PI*2);
-  ctx.fillStyle=ink(.68*visibility);ctx.fill();
+  const p=at(travel);ctx.beginPath();ctx.arc(p.x,p.y,1.6,0,Math.PI*2);
+  ctx.fillStyle=ink(.47*visibility);ctx.fill();
 }
 
 function setup(doc,win){
@@ -130,13 +139,17 @@ function setup(doc,win){
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0;
-  const radius=220,hold=3400,fadeTime=650,cycle=1600;
+  const radius=210,hold=3400,fadeTime=750,cycle=1900;
   function draw(now){
     frame=0;ctx.clearRect(0,0,w,h);
     if(!enabled.matches||!pointer||!graph)return;
     const age=Math.max(0,now-lastMove);
     if(age>=hold+fadeTime){pointer=null;route=null;return;}
-    if(dirty||!route){route=findRoute(graph,pointer,w,h,radius);dirty=false;}
+    if(dirty||!route){
+      const target=nearestNode(graph,pointer,w,h);
+      if(!route||route.target!==target){route=findRoute(graph,target,w,h,radius);started=now;}
+      dirty=false;
+    }
     const opacity=age<=hold?1:1-(age-hold)/fadeTime;
     const phase=((Math.max(0,now-started)%cycle)/cycle);
     paint(ctx,graph,pointer,route,radius,opacity,phase);
