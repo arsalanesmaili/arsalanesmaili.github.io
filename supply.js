@@ -152,7 +152,7 @@ function setup(doc,win){
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(prefers-reduced-motion: no-preference)');
   let w=0,h=0,graph=null,pointer=null,route=null,dirty=true,frame=0,lastMove=0,started=0,lastDirection=null,touchMode=false;
-  const hold=3400,fadeTime=750,cycle=1900;
+  const hold=6800,fadeTime=1800,cycle=1900;
   function radius(){return touchMode?Math.min(175,w*.43):210;}
   function draw(now){
     frame=0;ctx.clearRect(0,0,w,h);
