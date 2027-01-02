@@ -32,7 +32,7 @@ function setup(doc,win){
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let w=0,h=0,network=[],pointer=null,frame=0,timer=0;
-  function ink(alpha){return 'rgba(76,92,103,'+(alpha*.55)+')';}
+  function ink(alpha){return 'rgba(76,92,103,'+(alpha*.80)+')';}
   function circle(p,r,alpha){
     ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=ink(alpha);ctx.fill();
   }
@@ -53,9 +53,9 @@ function setup(doc,win){
       const local=p=>({x:pointer.x+(p.x-pointer.x)*.68,y:pointer.y+(p.y-pointer.y)*.68});
       const supplier=local(f.supplier),hub=local(f.hub);
       lane(supplier,hub,f.flow,-bend*.5);
-      lane(hub,pointer,f.flow,bend,i===0?1.65:1);
+      lane(hub,pointer,f.flow,bend,i===0?1.8:1);
       circle(supplier,1.5,.20);
-      circle(hub,1.8,i===0?.42:.27);
+      circle(hub,1.8,i===0?.46:.27);
     });
   }
   function schedule(){if(!frame)frame=win.requestAnimationFrame(draw);}
