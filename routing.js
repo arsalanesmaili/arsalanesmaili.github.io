@@ -1,4 +1,4 @@
-/* Cursor-driven least-cost routes over an illustrative spatial network. No external dependencies. */
+/* One quiet least-cost route. All network geometry is hidden. */
 (function(){
 function makeRoutingGraph(width,height){
   const cols=Math.max(5,Math.ceil(width/43)),rows=Math.max(5,Math.ceil(height/43));
@@ -49,55 +49,52 @@ function traceRoute(tree,target){
 
 function setup(doc,win){
   'use strict';
-  const canvas=doc.getElementById('routing-background');if(!canvas||!win.matchMedia)return;
+  const canvas=doc.getElementById('routing-background');
+  if(!canvas||!win.matchMedia)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const enabled=win.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  let w=0,h=0,graph=null,trees=[],pointer=null,raf=0;
-  function dot(p,r,alpha){ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle='rgba(61,84,96,'+alpha+')';ctx.fill();}
-  function strokePath(path,alpha,width){
-    if(path.length<2)return;
-    ctx.beginPath();const first=graph.nodes[path[0]];ctx.moveTo(first.x,first.y);
-    for(let i=1;i<path.length;i++){const p=graph.nodes[path[i]];ctx.lineTo(p.x,p.y);}
-    ctx.strokeStyle='rgba(52,90,115,'+alpha+')';ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
-  }
+  let w=0,h=0,graph=null,tree=null,pointer=null,raf=0,hideTimer=0;
   function draw(){
-    raf=0;ctx.clearRect(0,0,w,h);if(!enabled.matches||!graph)return;
-    // At rest: an almost invisible, full-page set of intersections.
-    ctx.fillStyle='rgba(61,84,96,.075)';ctx.beginPath();
-    for(const p of graph.nodes){ctx.moveTo(p.x+1,p.y);ctx.arc(p.x,p.y,1,0,Math.PI*2);}ctx.fill();
-    if(!pointer)return;
-    const {x,y}=pointer,radius=220,target=graph.closest(x,y),end=graph.nodes[target];
-    // Reveal only the streets around the cursor with a soft radial mask.
-    const grad=ctx.createRadialGradient(x,y,0,x,y,radius);
-    grad.addColorStop(0,'rgba(61,84,96,.17)');grad.addColorStop(.55,'rgba(61,84,96,.085)');grad.addColorStop(1,'rgba(61,84,96,0)');
-    ctx.strokeStyle=grad;ctx.lineWidth=.65;ctx.beginPath();
-    for(const {a,b} of graph.edges){
-      const p=graph.nodes[a],q=graph.nodes[b];
-      if(Math.abs((p.x+q.x)/2-x)>radius+50||Math.abs((p.y+q.y)/2-y)>radius+50)continue;
-      ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
-    }ctx.stroke();
-    // Show the least-cost route from the better origin and a quieter comparison.
-    const ranked=trees.slice().sort((a,b)=>a.dist[target]-b.dist[target]);
-    if(ranked.length>1)strokePath(traceRoute(ranked[1],target),.14,.85);
-    strokePath(traceRoute(ranked[0],target),.34,1.35);
-    for(const t of ranked)dot(graph.nodes[t.source],2.5,t===ranked[0]?.34:.18);
-    dot(end,2.2,.48);
-    ctx.beginPath();ctx.arc(end.x,end.y,5.5,0,Math.PI*2);ctx.lineWidth=.8;ctx.strokeStyle='rgba(52,90,115,.33)';ctx.stroke();
+    raf=0;ctx.clearRect(0,0,w,h);
+    if(!enabled.matches||!graph||!pointer)return;
+    const target=graph.closest(pointer.x,pointer.y),path=traceRoute(tree,target);
+    const first=graph.nodes[path[0]],end=graph.nodes[target];
+    // Only a single least-cost path is visible; the underlying graph is never drawn.
+    if(path.length>1){
+      ctx.beginPath();ctx.moveTo(first.x,first.y);
+      for(let i=1;i<path.length;i++){
+        const p=graph.nodes[path[i]];
+        if(i<path.length-1){
+          const next=graph.nodes[path[i+1]],prev=graph.nodes[path[i-1]];
+          const r=0.16;
+          ctx.lineTo(p.x+(prev.x-p.x)*r,p.y+(prev.y-p.y)*r);
+          ctx.quadraticCurveTo(p.x,p.y,p.x+(next.x-p.x)*r,p.y+(next.y-p.y)*r);
+        }else ctx.lineTo(p.x,p.y);
+      }
+      ctx.strokeStyle='rgba(52,90,115,.22)';ctx.lineWidth=1;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+    }
+    ctx.beginPath();ctx.arc(end.x,end.y,2,0,Math.PI*2);ctx.fillStyle='rgba(52,90,115,.32)';ctx.fill();
   }
   function schedule(){if(!raf)raf=win.requestAnimationFrame(draw);}
+  function clear(){pointer=null;if(hideTimer){win.clearTimeout(hideTimer);hideTimer=0;}schedule();}
   function resize(){
-    if(raf){win.cancelAnimationFrame(raf);raf=0;}w=win.innerWidth;h=win.innerHeight;graph=null;trees=[];
+    if(raf){win.cancelAnimationFrame(raf);raf=0;}
+    w=win.innerWidth;h=win.innerHeight;graph=null;tree=null;pointer=null;
+    if(hideTimer){win.clearTimeout(hideTimer);hideTimer=0;}
     if(!enabled.matches){canvas.width=1;canvas.height=1;return;}
     const dpr=Math.min(win.devicePixelRatio||1,2);
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
-    graph=makeRoutingGraph(w,h);trees=graph.origins.map(o=>dijkstra(graph,o));schedule();
+    graph=makeRoutingGraph(w,h);tree=dijkstra(graph,graph.closest(w*.15,h*.25));schedule();
   }
-  function clear(){pointer=null;schedule();}
-  win.addEventListener('pointermove',e=>{if(!enabled.matches||e.pointerType==='touch')return;pointer={x:e.clientX,y:e.clientY};schedule();},{passive:true});
+  win.addEventListener('pointermove',e=>{
+    if(!enabled.matches||e.pointerType==='touch')return;
+    pointer={x:e.clientX,y:e.clientY};schedule();
+    if(hideTimer)win.clearTimeout(hideTimer);
+    hideTimer=win.setTimeout(()=>{hideTimer=0;pointer=null;schedule();},1400);
+  },{passive:true});
   doc.documentElement.addEventListener('pointerleave',clear);
   win.addEventListener('blur',clear);win.addEventListener('resize',resize,{passive:true});
-  const change=()=>{pointer=null;resize();};
-  if(enabled.addEventListener)enabled.addEventListener('change',change);else if(enabled.addListener)enabled.addListener(change);
+  if(enabled.addEventListener)enabled.addEventListener('change',resize);else if(enabled.addListener)enabled.addListener(resize);
   resize();
 }
 setup(document,window);
